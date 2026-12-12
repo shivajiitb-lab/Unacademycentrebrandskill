@@ -1,5 +1,5 @@
 """Render four square offers with Pillow. Coordinates use centres for vertical alignment."""
-import json, sys
+import argparse, json, os, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 from functools import lru_cache
@@ -8,12 +8,69 @@ A = Path(__file__).resolve().parents[1] / 'assets'
 S = 3
 W, B, I, G, Y, D, L = '#FFFFFF','#2678BE','#E7F0FA','#00B375','#FFD768','#3C4A54','#92C5EA'
 faces = {400:'Regular',600:'Semibold',700:'Bold'}
-def av(w):
-    return next((f for f in A.iterdir() if f.stem.lower()=='avertastd-'+faces[w].lower() and f.suffix.lower() in ['.ttf','.otf']),None)
-brand = all(av(w) for w in faces)
-@lru_cache(128)
+def font_dirs():
+    if os.getenv('UNACADEMY_FONT_DIR'):
+        yield Path(os.environ['UNACADEMY_FONT_DIR']).expanduser()
+    yield A
+    if os.name == 'nt':
+        yield Path(os.environ.get('LOCALAPPDATA', Path.home()/'AppData/Local'))/'Microsoft/Windows/Fonts'
+        yield Path(os.environ.get('WINDIR', 'C:/Windows'))/'Fonts'
+    elif sys.platform == 'darwin':
+        yield Path.home()/'Library/Fonts'
+        yield Path('/Library/Fonts')
+    else:
+        yield Path.home()/'.local/share/fonts'
+        yield Path('/usr/local/share/fonts')
+        yield Path('/usr/share/fonts')
+
+def discover():
+    wanted={'avertastd'+style.lower():weight for weight,style in faces.items()}
+    found={}
+    for directory in font_dirs():
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob('*')):
+            if path.suffix.lower() not in ('.ttf','.otf'):
+                continue
+            key=''.join(c for c in path.stem.lower() if c.isalnum())
+            if 'averta' not in key:
+                continue
+            try:
+                family,style=ImageFont.truetype(str(path),24).getname()
+            except OSError:
+                continue
+            name=''.join(c for c in (family+style).lower() if c.isalnum())
+            weight=wanted.get(name) or wanted.get(name.removesuffix('regular'))
+            if weight and weight not in found:
+                found[weight]=path
+        if len(found)==len(faces):
+            break
+    return found
+
+available=discover()
+brand=all(w in available for w in faces)
+preview=False
+
+def check_fonts(allow_preview=False):
+    global preview
+    preview=allow_preview and not brand
+    if brand:
+        print('Averta Std', *(str(available[w]) for w in faces), sep='\n')
+    else:
+        missing=', '.join(style for w,style in faces.items() if w not in available)
+        message=f'Missing Averta Std weights: {missing}. Set UNACADEMY_FONT_DIR to your licensed font folder.'
+        if not preview:
+            raise SystemExit(message+' Use --preview for Plus Jakarta Sans drafts.')
+        print(message+' Preview only: Plus Jakarta Sans.',file=sys.stderr)
+
 def font(n,w):
-    f=ImageFont.truetype(str(av(w) if brand else A/'PlusJakartaSans.ttf'),round(n*S))
+    if not brand and not preview:
+        check_fonts()
+    return load_font(n,w)
+
+@lru_cache(128)
+def load_font(n,w):
+    f=ImageFont.truetype(str(available[w] if brand else A/'PlusJakartaSans.ttf'),round(n*S))
     if not brand: f.set_variation_by_axes([w])
     return f
 
@@ -75,7 +132,7 @@ def foot(c):
     label(q['urgency'],575,946,29,c,600,'l',448)
     label(q['terms'],540,1015,22,c,400)
 def save(name):
-    im.resize((1080,1080),Image.Resampling.LANCZOS).save(dest/(name+'.png'))
+    im.resize((1080,1080),Image.Resampling.LANCZOS).save(dest/(name+('-preview' if preview else '')+'.png'))
 def render():
     title,pre,num,post,aud,exam,ben=[q[k] for k in ('title','prefix','value','suffix','audience','exam','benefit')]
     offer=' '.join([pre,num,post])
@@ -140,9 +197,13 @@ def render():
     save('04-ticket')
 
 if __name__=='__main__':
-    if len(sys.argv)!=3: sys.exit('render.py BRIEF.json OUTPUT_DIRECTORY')
-    q=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
-    dest=Path(sys.argv[2]); dest.mkdir(parents=True,exist_ok=True)
-    print('Averta Std' if brand else 'Fallback: Plus Jakarta Sans')
+    parser=argparse.ArgumentParser()
+    parser.add_argument('brief',type=Path)
+    parser.add_argument('output',type=Path)
+    parser.add_argument('--preview',action='store_true',help='Allow Plus Jakarta Sans when Averta Std is incomplete')
+    args=parser.parse_args()
+    check_fonts(args.preview)
+    q=json.loads(args.brief.read_text(encoding='utf-8-sig'))
+    dest=args.output
+    dest.mkdir(parents=True,exist_ok=True)
     render()
-

@@ -21,7 +21,9 @@ Example prompt
 From the repository root with Python 3 and Pillow 10 or later, run
 
     python -m pip install "Pillow>=10"
-    python unacademy-centre/scripts/render.py unacademy-centre/assets/early-bird.json renders
+    python unacademy-centre/scripts/render.py unacademy-centre/assets/early-bird.json renders --preview
+
+For final artwork, omit `--preview`. Set `UNACADEMY_FONT_DIR` to a private folder with licensed Averta Std Regular, Semibold and Bold files (.otf or .ttf). The renderer also checks common installed font folders. It lists missing weights and stops before writing final images. With `--preview`, missing weights trigger a Plus Jakarta Sans draft with a `-preview` filename suffix. Keep commercial fonts out of Git and the ZIP.
 
 Copy the example JSON and replace all campaign details before using it for another offer. The preview uses Plus Jakarta Sans. See [the skill](unacademy-centre/SKILL.md) for Averta Std setup and palette choices.
 

@@ -1,0 +1,4 @@
+*.otf
+*.ttf
+!unacademy-centre/assets/PlusJakartaSans.ttf
+__pycache__/
