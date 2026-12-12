@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unacademy Centre"
+  short_description: "Design Unacademy Centre creatives with code"
+  default_prompt: "Use $unacademy-centre to design four square campaign variants from my brief."
