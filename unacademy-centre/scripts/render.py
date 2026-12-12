@@ -116,10 +116,14 @@ def missing(face,c,w):
     return (not glyph or glyph==bytes(f.getmask(chr(0x10ffff))) or
             (c!='o' and glyph==bytes(f.getmask('o'))))
 
+OFFER_PERCENT_SCALE=.72
+
 def text_runs(t,n,w):
     from itertools import groupby
     offset=0
-    for absent,group in groupby(t,key=lambda ch:missing(font,ch,w)):
+    def run_key(ch):
+        return missing(font,ch,w), ch=='%' and n>=80
+    for (absent,percent),group in groupby(t,key=run_key):
         part=''.join(group)
         if absent:
             if not (preview and has_trial and has_support) or any(missing(support_font,ch,400) for ch in part):
@@ -127,21 +131,29 @@ def text_runs(t,n,w):
             f=support_font(n,400)
         else:
             f=font(n,w)
-        yield offset,part,f
+        dy=0
+        if percent:
+            # Align ink centres, including when the sign uses a different face.
+            f=f.font_variant(size=round(n*OFFER_PERCENT_SCALE*S))
+            digit=font(n,w).getbbox('0',anchor='ls')
+            sign=f.getbbox('%',anchor='ls')
+            dy=(digit[1]+digit[3]-sign[1]-sign[3])/2
+            offset+=n*S*.023
+        yield offset,part,f,dy
         offset+=f.getlength(part)
 
 def measure(t,n,w):
     boxes=[]
-    for x,part,f in text_runs(t,n,w):
+    for x,part,f,dy in text_runs(t,n,w):
         l,top,r,b=f.getbbox(part,anchor='ls')
-        boxes.append((x+l,top,x+r,b))
+        boxes.append((x+l,top+dy,x+r,b+dy))
     if not boxes:
         return 0,0,0,0
     return tuple(fn(b[i] for b in boxes) for i,fn in enumerate((min,min,max,max)))
 
 def paint(canvas,x,baseline,t,n,w,c):
-    for offset,part,f in text_runs(t,n,w):
-        canvas.text((round(x+offset),round(baseline)),part,font=f,fill=c,anchor='ls')
+    for offset,part,f,dy in text_runs(t,n,w):
+        canvas.text((round(x+offset),round(baseline+dy)),part,font=f,fill=c,anchor='ls')
 
 def label(t,x,y,n,c,w=700,align='c',limit=950):
     extra=''.join(sorted({ch for ch in t if missing(font,ch,w)}))
