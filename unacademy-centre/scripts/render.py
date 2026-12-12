@@ -1,0 +1,148 @@
+"""Render four square offers with Pillow. Coordinates use centres for vertical alignment."""
+import json, sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont, ImageColor
+from functools import lru_cache
+
+A = Path(__file__).resolve().parents[1] / 'assets'
+S = 3
+W, B, I, G, Y, D, L = '#FFFFFF','#2678BE','#E7F0FA','#00B375','#FFD768','#3C4A54','#92C5EA'
+faces = {400:'Regular',600:'Semibold',700:'Bold'}
+def av(w):
+    return next((f for f in A.iterdir() if f.stem.lower()=='avertastd-'+faces[w].lower() and f.suffix.lower() in ['.ttf','.otf']),None)
+brand = all(av(w) for w in faces)
+@lru_cache(128)
+def font(n,w):
+    f=ImageFont.truetype(str(av(w) if brand else A/'PlusJakartaSans.ttf'),round(n*S))
+    if not brand: f.set_variation_by_axes([w])
+    return f
+
+def box(*args): return tuple(round(i*S) for i in args)
+def start(bg):
+    global im,d,base
+    base=bg
+    im=Image.new('RGB',box(1080,1080),bg)
+    d=ImageDraw.Draw(im)
+def tint(c,p):
+    return tuple(round(a*(1-p)+b*p) for a,b in zip(ImageColor.getrgb(base),ImageColor.getrgb(c)))
+def rings(x,y,r,n,step,c,opacity):
+    for j in range(n):
+        k=r+j*step
+        d.ellipse(box(x-k,y-k,x+k,y+k),outline=tint(c,opacity),width=2*S)
+def logo(x,y,width,left=False):
+    a=Image.open(A/('white.png' if base==B else 'colour.png'))
+    a=a.resize(box(width,width*a.height/a.width),Image.Resampling.LANCZOS)
+    im.paste(a,(round(x*S-(0 if left else a.width/2)),round(y*S-a.height/2)),a)
+def label(t,x,y,n,c,w=700,align='c',limit=950):
+    if t.endswith('*') and n>55:
+        while True:
+            f=font(n,w)
+            a,b,r,h=f.getbbox(t[:-1])
+            star=font(round(n*.47),w)
+            u,v,m,z=star.getbbox('*')
+            width=r-a+m-u+4*S
+            if width<=limit*S: break
+            n-=1
+            if n<28: raise ValueError('Reflow offer')
+        xx=x*S-{'l':0,'c':.5,'r':1}[align]*width
+        yy=y*S-(h-b)/2
+        d.text((round(xx-a),round(yy-b)),t[:-1],font=f,fill=c)
+        d.text((round(xx+r-a+4*S-u),round(yy-v)), '*',font=star,fill=c)
+        return
+    while True:
+        f=font(n,w)
+        a,b,r,h=f.getbbox(t)
+        if r-a<=limit*S: break
+        n-=1
+        if n<19: raise ValueError('Reflow long copy: '+t)
+    xx=x*S-{'l':0,'c':.5,'r':1}[align]*(r-a)
+    yy=y*S-(h-b)/2
+    if min(xx,yy)<0 or max(xx+r-a,yy+h-b)>1080*S: raise ValueError(t)
+    d.text((round(xx-a),round(yy-b)),t,font=f,fill=c)
+def rule(x,y,x2,y2,c):
+    d.line(box(x,y,x2,y2),fill=c,width=2*S)
+def button(x,y,n=42):
+    f=font(n,700)
+    a,b,r,h=f.getbbox(q['cta'])
+    height=(h-b)/S+56
+    width=(r-a)/S+112
+    if width>min(x,1080-x)*2-85: raise ValueError('Reflow CTA')
+    d.rounded_rectangle(box(x-width/2,y-height/2,x+width/2,y+height/2),radius=round(height*S/10),fill=G)
+    label(q['cta'],x,y,n,W)
+def foot(c):
+    label(q['expiry'],505,946,29,c,600,'r',448)
+    rule(540,929,540,963,tint(c,.48))
+    label(q['urgency'],575,946,29,c,600,'l',448)
+    label(q['terms'],540,1015,22,c,400)
+def save(name):
+    im.resize((1080,1080),Image.Resampling.LANCZOS).save(dest/(name+'.png'))
+def render():
+    title,pre,num,post,aud,exam,ben=[q[k] for k in ('title','prefix','value','suffix','audience','exam','benefit')]
+    offer=' '.join([pre,num,post])
+    detail=' '.join(ben)
+    start(B)
+    rings(-142,548,128,6,21,W,.14)
+    rings(1222,548,128,6,21,W,.14)
+    logo(540,97,525)
+    label(title,540,239,62,W)
+    label(offer,540,392,150,Y,limit=938)
+    label(aud,540,520,44,W,600)
+    rule(478,587,602,587,tint(W,.53))
+    label(exam,540,662,39,W,600)
+    label(detail,540,718,40,W,700,limit=910)
+    button(540,837)
+    foot(W)
+    save('01-blue')
+    start(W)
+    rings(1115,678,119,8,24,L,.45)
+    logo(76,91,510,True)
+    def left(t,y,n,c,w=700,limit=927): label(t,76,y,n,c,w,'l',limit)
+    left(title,238,62,D)
+    left(offer,383,148,B)
+    left(aud,505,43,D,600)
+    left(exam,631,38,D,600,707)
+    left(ben[0],693,48,B,700,680)
+    left(ben[1],755,48,B,700,680)
+    button(237,891,40)
+    label(q['expiry'],457,865,31,D,700,'l',535)
+    label(q['urgency'],457,918,29,D,600,'l',535)
+    left(q['terms'],1012,22,D,400)
+    save('02-white')
+    start(I)
+    logo(540,93,505)
+    label(exam,540,232,44,D,600)
+    label(detail,540,305,51,B,700,limit=940)
+    rule(78,394,1002,394,L)
+    label(title,540,469,51,D)
+    label(num,540,614,222,B,700,'c',512)
+    label(pre,245,627,74,B,700,'r',184)
+    label(post,835,627,74,B,700,'l',184)
+    label(aud,540,755,37,D,600)
+    button(540,851,39)
+    foot(D)
+    save('03-ice')
+    start(B)
+    logo(540,87,514)
+    label(exam,540,210,39,W,600)
+    label(detail,540,276,45,W,700,limit=937)
+    edge=tint(W,.72)
+    d.rounded_rectangle(box(69,370,1011,877),radius=26*S,outline=edge,width=3*S)
+    for x in [69,1011]:
+        d.ellipse(box(x-24,694,x+24,742),fill=B,outline=edge,width=3*S)
+        if x<540: d.rectangle(box(40,690,68,746),fill=B)
+        else: d.rectangle(box(1012,690,1040,746),fill=B)
+    for x in range(110,970,23): rule(x,718,x+11,718,edge)
+    label(title,540,450,55,Y)
+    label(offer,540,597,126,W,limit=856)
+    label(aud,128,797,39,W,600,'l',436)
+    button(776,797,40)
+    foot(W)
+    save('04-ticket')
+
+if __name__=='__main__':
+    if len(sys.argv)!=3: sys.exit('render.py BRIEF.json OUTPUT_DIRECTORY')
+    q=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+    dest=Path(sys.argv[2]); dest.mkdir(parents=True,exist_ok=True)
+    print('Averta Std' if brand else 'Fallback: Plus Jakarta Sans')
+    render()
+
