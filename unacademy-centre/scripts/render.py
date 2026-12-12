@@ -26,10 +26,10 @@ def font_dirs():
 def discover():
     wanted={'avertastd'+style.lower():weight for weight,style in faces.items()}
     found={}
-    demo={}
+    support={}
     trial={}
     trial_names={'avertapetrial'+style.lower():weight for weight,style in faces.items()}
-    demo_names={'avertademopecutteddemoregular':400,'avertademopeextrabold':800}
+    support_names={'avertaregular':400}
     for directory in font_dirs():
         if not directory.is_dir():
             continue
@@ -46,19 +46,19 @@ def discover():
             name=''.join(c for c in (family+style).lower() if c.isalnum())
             if name in trial_names:
                 trial.setdefault(trial_names[name],path)
-            if name in demo_names:
-                demo.setdefault(demo_names[name],path)
+            if name in support_names:
+                support.setdefault(support_names[name],path)
             weight=wanted.get(name) or wanted.get(name.removesuffix('regular'))
             if weight and weight not in found:
                 found[weight]=path
         if len(found)==len(faces):
             break
-    return found,demo,trial
+    return found,support,trial
 
-available,demo,trial=discover()
+available,support,trial=discover()
 has_trial=all(w in trial for w in faces)
-has_demo=400 in demo and 800 in demo
-preview_name='Averta PE Trial (Regular, Semibold, Bold)' if has_trial else 'Averta Demo PE (Cutted Demo Regular and ExtraBold)' if has_demo else None
+has_support=400 in support
+preview_name='Averta PE Trial (Regular, Semibold, Bold)' if has_trial else None
 brand=all(w in available for w in faces)
 preview=False
 
@@ -85,8 +85,6 @@ def font(n,w):
 def load_font(n,w):
     if not brand and has_trial:
         return ImageFont.truetype(str(trial[w]),round(n*S))
-    if not brand and has_demo:
-        return ImageFont.truetype(str(demo[800 if w>=700 else 400]),round(n*S))
     return ImageFont.truetype(str(available[w]),round(n*S))
 
 def box(*args): return tuple(round(i*S) for i in args)
@@ -106,8 +104,8 @@ def logo(x,y,width,left=False):
     a=a.resize(box(width,width*a.height/a.width),Image.Resampling.LANCZOS)
     im.paste(a,(round(x*S-(0 if left else a.width/2)),round(y*S-a.height/2)),a)
 @lru_cache(128)
-def demo_font(n,w):
-    return ImageFont.truetype(str(demo[800 if w>=700 else 400]),round(n*S))
+def support_font(n,w):
+    return ImageFont.truetype(str(support[400]),round(n*S))
 
 @lru_cache(1024)
 def missing(face,c,w):
@@ -118,46 +116,64 @@ def missing(face,c,w):
     return (not glyph or glyph==bytes(f.getmask(chr(0x10ffff))) or
             (c!='o' and glyph==bytes(f.getmask('o'))))
 
-def select_face(t,w):
-    if not any(missing(font,ch,w) for ch in t):
-        return font
-    if preview and has_trial and has_demo and not any(missing(demo_font,ch,w) for ch in t):
-        print('Using Averta Demo PE for '+ascii(t),file=sys.stderr)
-        return demo_font
-    raise ValueError('Averta glyphs unavailable. Supply a complete font for '+ascii(t))
+def text_runs(t,n,w):
+    from itertools import groupby
+    offset=0
+    for absent,group in groupby(t,key=lambda ch:missing(font,ch,w)):
+        part=''.join(group)
+        if absent:
+            if not (preview and has_trial and has_support) or any(missing(support_font,ch,400) for ch in part):
+                raise ValueError('Missing Averta characters: '+ascii(part))
+            f=support_font(n,400)
+        else:
+            f=font(n,w)
+        yield offset,part,f
+        offset+=f.getlength(part)
+
+def measure(t,n,w):
+    boxes=[]
+    for x,part,f in text_runs(t,n,w):
+        l,top,r,b=f.getbbox(part,anchor='ls')
+        boxes.append((x+l,top,x+r,b))
+    if not boxes:
+        return 0,0,0,0
+    return tuple(fn(b[i] for b in boxes) for i,fn in enumerate((min,min,max,max)))
+
+def paint(canvas,x,baseline,t,n,w,c):
+    for offset,part,f in text_runs(t,n,w):
+        canvas.text((round(x+offset),round(baseline)),part,font=f,fill=c,anchor='ls')
 
 def label(t,x,y,n,c,w=700,align='c',limit=950):
-    face=select_face(t,w)
+    extra=''.join(sorted({ch for ch in t if missing(font,ch,w)}))
+    if extra and preview and has_support:
+        print('Upright Averta Regular for '+ascii(extra),file=sys.stderr)
     if t.endswith('*') and n>55:
         while True:
-            f=face(n,w)
-            a,b,r,h=f.getbbox(t[:-1])
-            star=face(round(n*.47),w)
-            u,v,m,z=star.getbbox('*')
+            a,b,r,h=measure(t[:-1],n,w)
+            star=round(n*.47)
+            u,v,m,z=measure('*',star,w)
             width=r-a+m-u+4*S
             if width<=limit*S: break
             n-=1
             if n<28: raise ValueError('Reflow offer')
         xx=x*S-{'l':0,'c':.5,'r':1}[align]*width
         yy=y*S-(h-b)/2
-        d.text((round(xx-a),round(yy-b)),t[:-1],font=f,fill=c)
-        d.text((round(xx+r-a+4*S-u),round(yy-v)), '*',font=star,fill=c)
+        paint(d,xx-a,yy-b,t[:-1],n,w,c)
+        paint(d,xx+r-a+4*S-u,yy-v,'*',star,w,c)
         return
     while True:
-        f=face(n,w)
-        a,b,r,h=f.getbbox(t)
+        a,b,r,h=measure(t,n,w)
         if r-a<=limit*S: break
         n-=1
         if n<19: raise ValueError('Reflow long copy: '+t)
     xx=x*S-{'l':0,'c':.5,'r':1}[align]*(r-a)
     yy=y*S-(h-b)/2
     if min(xx,yy)<0 or max(xx+r-a,yy+h-b)>1080*S: raise ValueError(t)
-    d.text((round(xx-a),round(yy-b)),t,font=f,fill=c)
+    paint(d,xx-a,yy-b,t,n,w,c)
 def rule(x,y,x2,y2,c):
     d.line(box(x,y,x2,y2),fill=c,width=2*S)
 def button(x,y,n=42):
-    f=select_face(q['cta'],700)(n,700)
-    a,b,r,h=f.getbbox(q['cta'])
+    a,b,r,h=measure(q['cta'],n,700)
     height=(h-b)/S+56
     width=(r-a)/S+112
     if width>min(x,1080-x)*2-85: raise ValueError('Reflow CTA')

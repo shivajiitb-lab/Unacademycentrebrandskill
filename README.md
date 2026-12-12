@@ -2,7 +2,7 @@
 
 The **Unacademy Centre** skill creates campaign graphics in code. It includes the retail brand guidance, two logo lockups, four square layouts and a sample brief.
 
-![Four Early Bird layouts](preview.png)
+![Unacademy Centre](unacademy-centre/assets/colour.png)
 
 ## Install
 
@@ -25,7 +25,7 @@ From the repository root with Python 3 and Pillow 10 or later, run
 
 Set `UNACADEMY_FONT_DIR` to a private folder containing Averta OTF or TTF files. No fonts are distributed with the skill. Final artwork requires licensed Averta Std Regular, Semibold and Bold. Omit `--preview` for final artwork.
 
-Internal previews can use Averta PE Trial Regular, Semibold and Bold. Keep Averta Demo PE Cutted Demo Regular and ExtraBold alongside them for lines containing unsupported characters. The renderer reports substitutions within Averta and stops if no configured face covers the text. The example image uses Averta Demo PE. Replace the sample brief before creating a campaign.
+Internal previews require upright Averta PE Trial Regular, Semibold and Bold or the complete Averta Std set. Supply a separate upright `Averta-Regular.ttf` alongside the trials for missing characters such as 2 and %. The renderer checks each character and stops if it cannot render the text. Never use synthetic slants or italic styles. Replace the example brief before starting another campaign.
 
 ## Results and centre information
 
