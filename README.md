@@ -23,10 +23,14 @@ From the repository root with Python 3 and Pillow 10 or later, run
     python -m pip install "Pillow>=10"
     python unacademy-centre/scripts/render.py unacademy-centre/assets/early-bird.json renders --preview
 
-For final artwork, omit `--preview`. Set `UNACADEMY_FONT_DIR` to a private folder with licensed Averta Std Regular, Semibold and Bold files (.otf or .ttf). The renderer also checks common installed font folders. It lists missing weights and stops before writing final images. With `--preview`, missing weights trigger a draft with a `-preview` filename suffix. For internal evaluation, the renderer first looks for Averta PE Trial Regular, Semibold and Bold in the configured font folders. The renderer warns and uses Plus Jakarta Sans for lines with detected trial placeholder glyphs. Keep trial files local and out of production. To use Averta Demo PE, extract AvertaDemoPECuttedDemo-Regular.otf and AvertaDemoPE-ExtraBold.otf locally into the folder specified by `UNACADEMY_FONT_DIR`. Regular covers body and semibold text, and ExtraBold covers headings. Without both demo files, drafts use Plus Jakarta Sans. Keep commercial fonts out of Git and the ZIP.
+Set `UNACADEMY_FONT_DIR` to a private folder containing Averta OTF or TTF files. No fonts are distributed with the skill. Final artwork requires licensed Averta Std Regular, Semibold and Bold. Omit `--preview` for final artwork.
 
-Copy the example JSON and replace all campaign details before using it for another offer. The preview uses Plus Jakarta Sans. See [the skill](unacademy-centre/SKILL.md) for Averta Std setup and palette choices.
+Internal previews can use Averta PE Trial Regular, Semibold and Bold. Keep Averta Demo PE Cutted Demo Regular and ExtraBold alongside them for lines containing unsupported characters. The renderer reports substitutions within Averta and stops if no configured face covers the text. The example image uses Averta Demo PE. Replace the sample brief before creating a campaign.
+
+## Results and centre information
+
+Keep the private library outside this repository. The skill reads a local 2026 index for single portraits, exam groups, rank lists, national figures and branch contacts. See [skill guidance](unacademy-centre/SKILL.md) for data handling and design choices.
 
 ## Maintaining this repository
 
-Edit the unacademy-centre folder, test the renderer and rebuild the ZIP with the folder at its root before sharing an update. The Unacademy name and logos belong to their respective owners. Public access to this repository does not grant permission to use the brand. The bundled font has its own [licence](unacademy-centre/assets/OFL.txt).
+Edit the unacademy-centre folder, test the renderer and rebuild the ZIP with the folder at its root before sharing an update. The Unacademy name and logos belong to their respective owners. Public access to this repository does not grant permission to use the brand.

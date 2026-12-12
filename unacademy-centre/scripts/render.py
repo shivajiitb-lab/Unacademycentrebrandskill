@@ -58,7 +58,7 @@ def discover():
 available,demo,trial=discover()
 has_trial=all(w in trial for w in faces)
 has_demo=400 in demo and 800 in demo
-preview_name='Averta PE Trial (Regular, Semibold, Bold)' if has_trial else 'Averta Demo PE (Cutted Demo Regular and ExtraBold)' if has_demo else 'Plus Jakarta Sans'
+preview_name='Averta PE Trial (Regular, Semibold, Bold)' if has_trial else 'Averta Demo PE (Cutted Demo Regular and ExtraBold)' if has_demo else None
 brand=all(w in available for w in faces)
 preview=False
 
@@ -72,6 +72,8 @@ def check_fonts(allow_preview=False):
         message=f'Missing Averta Std weights: {missing}. Set UNACADEMY_FONT_DIR to your licensed font folder.'
         if not preview:
             raise SystemExit(message+' Use --preview for drafts.')
+        if not preview_name:
+            raise SystemExit(message+' No complete Averta preview set found.')
         print(message+f' Preview only: {preview_name}.',file=sys.stderr)
 
 def font(n,w):
@@ -85,9 +87,7 @@ def load_font(n,w):
         return ImageFont.truetype(str(trial[w]),round(n*S))
     if not brand and has_demo:
         return ImageFont.truetype(str(demo[800 if w>=700 else 400]),round(n*S))
-    f=ImageFont.truetype(str(available[w] if brand else A/'PlusJakartaSans.ttf'),round(n*S))
-    if not brand: f.set_variation_by_axes([w])
-    return f
+    return ImageFont.truetype(str(available[w]),round(n*S))
 
 def box(*args): return tuple(round(i*S) for i in args)
 def start(bg):
@@ -105,23 +105,29 @@ def logo(x,y,width,left=False):
     a=Image.open(A/('white.png' if base==B else 'colour.png'))
     a=a.resize(box(width,width*a.height/a.width),Image.Resampling.LANCZOS)
     im.paste(a,(round(x*S-(0 if left else a.width/2)),round(y*S-a.height/2)),a)
-@lru_cache(256)
-def trial_placeholder(c,w):
-    face=font(64,w)
-    return c!='o' and not c.isspace() and bytes(face.getmask(c)) in (
-        bytes(face.getmask('o')),bytes(face.getmask(chr(0x10ffff))))
-
 @lru_cache(128)
-def backup_font(n,w):
-    face=ImageFont.truetype(str(A/'PlusJakartaSans.ttf'),round(n*S))
-    face.set_variation_by_axes([w])
-    return face
+def demo_font(n,w):
+    return ImageFont.truetype(str(demo[800 if w>=700 else 400]),round(n*S))
+
+@lru_cache(1024)
+def missing(face,c,w):
+    if c.isspace():
+        return False
+    f=face(56,w)
+    glyph=bytes(f.getmask(c))
+    return (not glyph or glyph==bytes(f.getmask(chr(0x10ffff))) or
+            (c!='o' and glyph==bytes(f.getmask('o'))))
+
+def select_face(t,w):
+    if not any(missing(font,ch,w) for ch in t):
+        return font
+    if preview and has_trial and has_demo and not any(missing(demo_font,ch,w) for ch in t):
+        print('Using Averta Demo PE for '+ascii(t),file=sys.stderr)
+        return demo_font
+    raise ValueError('Averta glyphs unavailable. Supply a complete font for '+ascii(t))
 
 def label(t,x,y,n,c,w=700,align='c',limit=950):
-    face=font
-    if preview and has_trial and any(trial_placeholder(c,w) for c in t):
-        print('Trial glyph unavailable. Plus Jakarta Sans for '+ascii(t),file=sys.stderr)
-        face=backup_font
+    face=select_face(t,w)
     if t.endswith('*') and n>55:
         while True:
             f=face(n,w)
@@ -150,7 +156,7 @@ def label(t,x,y,n,c,w=700,align='c',limit=950):
 def rule(x,y,x2,y2,c):
     d.line(box(x,y,x2,y2),fill=c,width=2*S)
 def button(x,y,n=42):
-    f=font(n,700)
+    f=select_face(q['cta'],700)(n,700)
     a,b,r,h=f.getbbox(q['cta'])
     height=(h-b)/S+56
     width=(r-a)/S+112
