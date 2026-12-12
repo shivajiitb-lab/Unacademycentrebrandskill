@@ -26,6 +26,10 @@ def font_dirs():
 def discover():
     wanted={'avertastd'+style.lower():weight for weight,style in faces.items()}
     found={}
+    demo={}
+    trial={}
+    trial_names={'avertapetrial'+style.lower():weight for weight,style in faces.items()}
+    demo_names={'avertademopecutteddemoregular':400,'avertademopeextrabold':800}
     for directory in font_dirs():
         if not directory.is_dir():
             continue
@@ -40,14 +44,21 @@ def discover():
             except OSError:
                 continue
             name=''.join(c for c in (family+style).lower() if c.isalnum())
+            if name in trial_names:
+                trial.setdefault(trial_names[name],path)
+            if name in demo_names:
+                demo.setdefault(demo_names[name],path)
             weight=wanted.get(name) or wanted.get(name.removesuffix('regular'))
             if weight and weight not in found:
                 found[weight]=path
         if len(found)==len(faces):
             break
-    return found
+    return found,demo,trial
 
-available=discover()
+available,demo,trial=discover()
+has_trial=all(w in trial for w in faces)
+has_demo=400 in demo and 800 in demo
+preview_name='Averta PE Trial (Regular, Semibold, Bold)' if has_trial else 'Averta Demo PE (Cutted Demo Regular and ExtraBold)' if has_demo else 'Plus Jakarta Sans'
 brand=all(w in available for w in faces)
 preview=False
 
@@ -60,8 +71,8 @@ def check_fonts(allow_preview=False):
         missing=', '.join(style for w,style in faces.items() if w not in available)
         message=f'Missing Averta Std weights: {missing}. Set UNACADEMY_FONT_DIR to your licensed font folder.'
         if not preview:
-            raise SystemExit(message+' Use --preview for Plus Jakarta Sans drafts.')
-        print(message+' Preview only: Plus Jakarta Sans.',file=sys.stderr)
+            raise SystemExit(message+' Use --preview for drafts.')
+        print(message+f' Preview only: {preview_name}.',file=sys.stderr)
 
 def font(n,w):
     if not brand and not preview:
@@ -70,6 +81,10 @@ def font(n,w):
 
 @lru_cache(128)
 def load_font(n,w):
+    if not brand and has_trial:
+        return ImageFont.truetype(str(trial[w]),round(n*S))
+    if not brand and has_demo:
+        return ImageFont.truetype(str(demo[800 if w>=700 else 400]),round(n*S))
     f=ImageFont.truetype(str(available[w] if brand else A/'PlusJakartaSans.ttf'),round(n*S))
     if not brand: f.set_variation_by_axes([w])
     return f
@@ -90,12 +105,28 @@ def logo(x,y,width,left=False):
     a=Image.open(A/('white.png' if base==B else 'colour.png'))
     a=a.resize(box(width,width*a.height/a.width),Image.Resampling.LANCZOS)
     im.paste(a,(round(x*S-(0 if left else a.width/2)),round(y*S-a.height/2)),a)
+@lru_cache(256)
+def trial_placeholder(c,w):
+    face=font(64,w)
+    return c!='o' and not c.isspace() and bytes(face.getmask(c)) in (
+        bytes(face.getmask('o')),bytes(face.getmask(chr(0x10ffff))))
+
+@lru_cache(128)
+def backup_font(n,w):
+    face=ImageFont.truetype(str(A/'PlusJakartaSans.ttf'),round(n*S))
+    face.set_variation_by_axes([w])
+    return face
+
 def label(t,x,y,n,c,w=700,align='c',limit=950):
+    face=font
+    if preview and has_trial and any(trial_placeholder(c,w) for c in t):
+        print('Trial glyph unavailable. Plus Jakarta Sans for '+ascii(t),file=sys.stderr)
+        face=backup_font
     if t.endswith('*') and n>55:
         while True:
-            f=font(n,w)
+            f=face(n,w)
             a,b,r,h=f.getbbox(t[:-1])
-            star=font(round(n*.47),w)
+            star=face(round(n*.47),w)
             u,v,m,z=star.getbbox('*')
             width=r-a+m-u+4*S
             if width<=limit*S: break
@@ -107,7 +138,7 @@ def label(t,x,y,n,c,w=700,align='c',limit=950):
         d.text((round(xx+r-a+4*S-u),round(yy-v)), '*',font=star,fill=c)
         return
     while True:
-        f=font(n,w)
+        f=face(n,w)
         a,b,r,h=f.getbbox(t)
         if r-a<=limit*S: break
         n-=1
@@ -200,7 +231,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('brief',type=Path)
     parser.add_argument('output',type=Path)
-    parser.add_argument('--preview',action='store_true',help='Allow Plus Jakarta Sans when Averta Std is incomplete')
+    parser.add_argument('--preview',action='store_true',help='Allow preview fonts when Averta Std is incomplete')
     args=parser.parse_args()
     check_fonts(args.preview)
     q=json.loads(args.brief.read_text(encoding='utf-8-sig'))
