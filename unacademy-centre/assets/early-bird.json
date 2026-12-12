@@ -1,0 +1,13 @@
+{
+  "title": "Early Bird Offer",
+  "prefix": "Flat",
+  "value": "40%",
+  "suffix": "Off*",
+  "audience": "For all learners",
+  "exam": "Crack IIT JEE and NEET UG with",
+  "benefit": ["dedicated in-centre", "doubt solving support"],
+  "cta": "Enroll Now",
+  "expiry": "Valid till 28 Feb 2027*",
+  "urgency": "Limited seats available",
+  "terms": "*T&C apply, as available on the platform."
+}
