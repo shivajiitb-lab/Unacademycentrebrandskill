@@ -25,7 +25,7 @@ From the repository root with Python 3 and Pillow 10 or later, run
 
 Set `UNACADEMY_FONT_DIR` to a private folder containing Averta OTF or TTF files. No fonts are distributed with the skill. Final artwork requires licensed Averta Std Regular, Semibold and Bold. Omit `--preview` for final artwork.
 
-Internal previews require upright Averta PE Trial Regular, Semibold and Bold or the complete Averta Std set. Supply a separate upright `Averta-Regular.ttf` alongside the trials for missing characters such as 2 and %. The renderer checks each character and stops if it cannot render the text. Never use synthetic slants or italic styles. Replace the example brief before starting another campaign.
+Internal previews require upright Averta PE Trial Regular, Semibold and Bold or the complete Averta Std set. Supply a separate upright `Averta-Regular.ttf` alongside the trials to reproduce the approved fallback for lowercase x, 2, % and the straight apostrophe. The renderer adjusts stroke thickness, height and spacing separately for each glyph in Regular, Semibold and Bold. Other missing characters use Averta Regular in Regular when available or the corresponding Segoe UI weight on Windows. The renderer checks each character and stops if it cannot render the text. Never use synthetic slants or italic styles. Replace the example brief before starting another campaign.
 
 Large offer headlines use a vertically centred percent sign at 72% of the numeral size. Body text and terms keep their normal size.
 

@@ -118,29 +118,97 @@ def missing(face,c,w):
 
 OFFER_PERCENT_SCALE=.72
 
+@lru_cache(256)
+def system_face(px,w):
+    filename={400:'segoeui.ttf',600:'seguisb.ttf',700:'segoeuib.ttf'}[w]
+    path=Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/filename
+    f=ImageFont.truetype(str(path),px)
+    if ''.join(f.getname()).replace(' ','').lower()!='segoeui'+faces[w].lower():
+        raise ValueError('Unexpected fallback font: '+str(f.getname()))
+    return f
+
+def system_font(n,w):
+    return system_face(round(n*S),w)
+
+# Approved preview settings in thousandths of an em.
+# Each row gives stroke radius, ink height, left bearing and right bearing.
+CALIBRATION = {
+    'x': {400:(0,487,23,19), 600:(15,487,23,16), 700:(25,488,21,14)},
+    '2': {400:(0,697,37,43), 600:(16,698,36,41), 700:(26,699,32,39)},
+    '%': {400:(0,720,44,46), 600:(11,723,42,44), 700:(18,725,38,41)},
+    "'": {400:(0,238,31,29), 600:(12,248,29,27), 700:(19,254,26,24)},
+}
+
+class CalibratedGlyph:
+    def __init__(self,c,n,w,scale):
+        px=round(n*scale)
+        def em(value):
+            return round(value*px/1000)
+        stroke,height,left,right=CALIBRATION[c][w]
+        mask=Image.new('L',(2*px,2*px))
+        ImageDraw.Draw(mask).text((px//3,px),c,font=support_font(n,400),
+                                  fill=255,anchor='ls',stroke_width=em(stroke))
+        mask=mask.crop(mask.getbbox())
+        self.mask=mask.resize((mask.width,max(1,em(height))),Image.Resampling.LANCZOS)
+        self.left=em(left)
+        self.top=-self.mask.height
+        if c=='%':
+            self.top=-round((self.mask.height+em(688))/2)
+        elif c=="'":
+            self.top=-em(710)
+        self.advance=self.left+self.mask.width+em(right)
+
+    def getbbox(self,part,anchor='ls'):
+        return self.left,self.top,self.left+self.mask.width,self.top+self.mask.height
+
+    def getlength(self,part):
+        return self.advance
+
+@lru_cache(256)
+def fallback_face(c,n,w,scale):
+    if not (preview and has_trial and not brand):
+        raise ValueError('Missing Averta character: '+ascii(c))
+    if c in CALIBRATION and has_support and not missing(support_font,c,400):
+        print('Preview fallback:',ascii(c),'calibrated Averta Regular',faces[w],file=sys.stderr)
+        return CalibratedGlyph(c,n,w,scale)
+    if w==400 and has_support and not missing(support_font,c,w):
+        f=support_font(n,w)
+    else:
+        try:
+            if missing(system_font,c,w):
+                raise ValueError('Unsupported glyph')
+            # Match ink height at a large reference size to avoid rounding drift.
+            ref='z' if c.islower() else ('1' if c.isdigit() else 'H')
+            def height(face):
+                _,top,_,bottom=face.getbbox(ref,anchor='ls')
+                return bottom-top
+            ratio=height(font(200,w))/height(system_font(200,w))
+            f=system_face(round(n*scale*ratio),w)
+        except (OSError,ValueError) as error:
+            raise ValueError('No matching upright '+faces[w]+' fallback for '+ascii(c)) from error
+    print('Preview fallback:',ascii(c),*f.getname(),file=sys.stderr)
+    return f
+
 def text_runs(t,n,w):
     from itertools import groupby
     offset=0
     def run_key(ch):
-        return missing(font,ch,w), ch=='%' and n>=80
-    for (absent,percent),group in groupby(t,key=run_key):
+        return ch if missing(font,ch,w) else None, ch=='%' and n>=80
+    for (fallback,percent),group in groupby(t,key=run_key):
         part=''.join(group)
-        if absent:
-            if not (preview and has_trial and has_support) or any(missing(support_font,ch,400) for ch in part):
-                raise ValueError('Missing Averta characters: '+ascii(part))
-            f=support_font(n,400)
-        else:
-            f=font(n,w)
+        size=n*OFFER_PERCENT_SCALE if percent else n
+        f=fallback_face(fallback,size,w,S) if fallback else font(size,w)
         dy=0
         if percent:
-            # Align ink centres, including when the sign uses a different face.
-            f=f.font_variant(size=round(n*OFFER_PERCENT_SCALE*S))
             digit=font(n,w).getbbox('0',anchor='ls')
             sign=f.getbbox('%',anchor='ls')
             dy=(digit[1]+digit[3]-sign[1]-sign[3])/2
-            offset+=n*S*.023
-        yield offset,part,f,dy
-        offset+=f.getlength(part)
+        # Emit one mask per character, including repeated digits such as 22.
+        for run in (part if isinstance(f,CalibratedGlyph) else (part,)):
+            if percent:
+                offset+=n*S*.023
+            yield offset,run,f,dy
+            offset+=f.getlength(run)
 
 def measure(t,n,w):
     boxes=[]
@@ -153,12 +221,13 @@ def measure(t,n,w):
 
 def paint(canvas,x,baseline,t,n,w,c):
     for offset,part,f,dy in text_runs(t,n,w):
-        canvas.text((round(x+offset),round(baseline+dy)),part,font=f,fill=c,anchor='ls')
+        pos=round(x+offset),round(baseline+dy)
+        if isinstance(f,CalibratedGlyph):
+            canvas.bitmap((pos[0]+f.left,pos[1]+f.top),f.mask,fill=c)
+        else:
+            canvas.text(pos,part,font=f,fill=c,anchor='ls')
 
 def label(t,x,y,n,c,w=700,align='c',limit=950):
-    extra=''.join(sorted({ch for ch in t if missing(font,ch,w)}))
-    if extra and preview and has_support:
-        print('Upright Averta Regular for '+ascii(extra),file=sys.stderr)
     if t.endswith('*') and n>55:
         while True:
             a,b,r,h=measure(t[:-1],n,w)
